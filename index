@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>梅窩交通即時班次提醒 (新渡輪 & 3M巴士)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f1f5f9;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100%;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35); }
+            50% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
+        }
+        .next-departure-pulse {
+            animation: pulseGlow 2.4s infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-teal-600 selection:text-white">
+
+    <!-- 頂部精簡導航列 -->
+    <header class="bg-gradient-to-r from-slate-900 via-slate-800 to-teal-900 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-4xl mx-auto px-3 py-2.5 sm:px-6 sm:py-4">
+            <div class="flex items-center justify-between gap-2">
+                <!-- 左側標題 -->
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center text-teal-300 shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-xl font-extrabold tracking-tight leading-tight">梅窩交通即時班次</h1>
+                        <p class="text-[11px] sm:text-xs text-slate-300">1 班已過去 + 4 班即將開出</p>
+                    </div>
+                </div>
+
+                <!-- 右側即時時鐘 -->
+                <div class="bg-white/10 backdrop-blur-md border border-white/15 rounded-xl px-2.5 py-1.5 text-right shrink-0">
+                    <div class="flex items-center justify-end gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                        <span id="live-date-label" class="text-[11px] font-medium text-slate-200">--/--</span>
+                    </div>
+                    <div id="live-clock" class="text-base sm:text-xl font-black tracking-wider font-mono text-white leading-none mt-0.5">
+                        --:--:--
+                    </div>
+                </div>
+            </div>
+
+            <!-- 平日 / 假日 切換按鈕列 -->
+            <div class="mt-2 grid grid-cols-2 gap-1.5 bg-slate-950/50 p-1 rounded-xl border border-white/10">
+                <button id="btn-workday" onclick="setDayType('平日', true)"
+                    class="py-1.5 px-2 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 flex items-center justify-center gap-1">
+                    <span>平日 (一至六)</span>
+                </button>
+                <button id="btn-holiday" onclick="setDayType('假日', true)"
+                    class="py-1.5 px-2 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 flex items-center justify-center gap-1">
+                    <span>假日 (星期日及公眾假期)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="max-w-4xl mx-auto px-2.5 sm:px-6 py-2.5 sm:py-5 space-y-2.5 sm:space-y-4">
+
+        <!-- 篩選與測試工具列 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-2.5 sm:p-4 space-y-2">
+            <!-- 第一行：交通工具類型篩選 -->
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-bold text-slate-500 mr-0.5">類型：</span>
+                <button onclick="setFilterType('ALL')" data-filter="ALL"
+                    class="filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition">
+                    全部路線 (6)
+                </button>
+                <button onclick="setFilterType('船')" data-filter="船"
+                    class="filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+                    ⛴️ 船 (新渡輪)
+                </button>
+                <button onclick="setFilterType('巴士')" data-filter="巴士"
+                    class="filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+                    🚌 巴士 (3M/1)
+                </button>
+            </div>
+
+            <!-- 第二行：方向篩選與測試時間 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                <div class="flex items-center gap-1 flex-wrap">
+                    <span class="text-[11px] font-bold text-slate-500 mr-0.5">方向：</span>
+                    <button onclick="handleManualDirectionChange('ALL')" data-dir="ALL"
+                        class="dir-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-600 text-white shadow-sm transition">
+                        全部
+                    </button>
+                    <button onclick="handleManualDirectionChange('IN_MW')" data-dir="IN_MW"
+                        class="dir-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+                        前往梅窩
+                    </button>
+                    <button onclick="handleManualDirectionChange('OUT_MW')" data-dir="OUT_MW"
+                        class="dir-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+                        離開梅窩
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-1">
+                    <span class="text-[11px] font-medium text-slate-500">測試：</span>
+                    <input type="time" id="sim-time-input" onchange="handleSimTimeChange(this.value)"
+                        class="bg-slate-50 border border-slate-200 text-slate-800 text-xs rounded-lg px-2 py-1 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none">
+                    <button id="btn-reset-time" onclick="resetSimTime()" class="hidden text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-1 rounded-lg hover:bg-amber-200 transition">
+                        即時
+                    </button>
+                </div>
+            </div>
+
+            <!-- 第三行：目前定位座標與 Google Maps 位置顯示 -->
+            <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-slate-100 text-[11px] text-slate-600">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-slate-500">📍 目前定位：</span>
+                    <span id="loc-detail-text" class="text-slate-700 font-medium">正在偵測位置...</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="btn-preset-muiwo" type="button" class="cursor-pointer px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 font-bold hover:bg-teal-100 active:scale-95 transition">
+                        我在梅窩
+                    </button>
+                    <button id="btn-preset-city" type="button" class="cursor-pointer px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold hover:bg-amber-100 active:scale-95 transition">
+                        不在梅窩
+                    </button>
+                    <button id="btn-retest-gps" type="button" class="cursor-pointer text-[11px] text-teal-700 hover:text-teal-900 font-bold underline px-1 py-1">
+                        重測 GPS
+                    </button>
+                    <a id="open-standalone-btn" href="#" target="_blank" rel="noopener noreferrer"
+                       class="hidden text-[11px] text-blue-700 hover:text-blue-900 font-bold underline">
+                        全螢幕精準定位↗
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- 狀態圖例提示 -->
+        <div class="flex flex-wrap items-center justify-between gap-1 px-1 text-[11px] text-slate-500">
+            <div class="flex items-center gap-2.5">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-slate-300 inline-block"></span> 已過去(1)</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span> 下一班</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-white border border-slate-300 inline-block"></span> 隨後(3)</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <span id="auto-day-hint" class="font-medium text-teal-700">偵測日期中...</span>
+            </div>
+        </div>
+
+        <!-- 路線卡片列表容器 -->
+        <div id="routes-container" class="space-y-2.5 sm:space-y-4"></div>
+
+    </main>
+
+    <!-- 頁尾（已加底部安全緩衝留白，防止 Google Sites 左下角資訊圖示遮擋卡片） -->
+    <footer class="max-w-4xl mx-auto px-4 pt-3 pb-36 text-center text-[11px] text-slate-400 space-y-1">
+        <p>資料來源：新渡輪（2026年8月10日起生效）及新大嶼山巴士 3M / 1（2025年1月5日起生效）時間表</p>
+    </footer>
+
+    <!-- 全日時間表檢視彈窗 -->
+    <div id="timetable-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3" onclick="closeModalOnBackdrop(event)">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[82vh] flex flex-col overflow-hidden">
+            <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+                <div>
+                    <span id="modal-badge" class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-400/30">路線</span>
+                    <h3 id="modal-title" class="text-base font-extrabold mt-0.5">全日時間表</h3>
+                </div>
+                <button onclick="closeTimetableModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition">
+                    ✕
+                </button>
+            </div>
+            <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <span id="modal-subtitle" class="text-xs font-bold text-slate-600">時間表</span>
+                <button onclick="closeTimetableModal()" class="text-xs font-bold text-teal-700 hover:text-teal-900">關閉</button>
+            </div>
+            <div class="p-4 overflow-y-auto flex-1">
+                <div id="modal-grid" class="grid grid-cols-3 sm:grid-cols-5 gap-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const state = {
+            dayType: "平日",
+            manualDayOverride: false,
+            filterType: "ALL",
+            filterDirection: "ALL",
+            preferredDirection: "OUT_MW",
+            simTimeStr: null,
+            // 內建 2026–2027 年香港公眾假期離線備援清單（即使內嵌環境無法連線 data.gov.hk 也能正確辨識）
+            publicHolidays: {
+                "20260101": "一月一日",
+                "20260217": "農曆年初一",
+                "20260218": "農曆年初二",
+                "20260219": "農曆年初三",
+                "20260403": "耶穌受難節",
+                "20260404": "耶穌受難節翌日",
+                "20260406": "清明節翌日",
+                "20260407": "復活節星期一翌日",
+                "20260501": "勞動節",
+                "20260525": "佛誕翌日",
+                "20260619": "端午節",
+                "20260701": "香港特別行政區成立紀念日",
+                "20260926": "中秋節翌日",
+                "20261001": "國慶日",
+                "20261019": "重陽節翌日",
+                "20261225": "聖誕節",
+                "20261226": "聖誕節後第一個周日",
+                // 2027 年香港公眾假期
+                "20270101": "一月一日",
+                "20270206": "農曆年初一",
+                "20270208": "農曆年初三",
+                "20270209": "農曆年初四",
+                "20270326": "耶穌受難節",
+                "20270327": "耶穌受難節翌日",
+                "20270329": "復活節星期一",
+                "20270405": "清明節",
+                "20270501": "勞動節",
+                "20270513": "佛誕",
+                "20270609": "端午節",
+                "20270701": "香港特別行政區成立紀念日",
+                "20270916": "中秋節翌日",
+                "20271001": "國慶日",
+                "20271008": "重陽節",
+                "20271225": "聖誕節",
+                "20271227": "聖誕節後第一個周日"
+            }
+        };
+
+        // 完整路線與時間表資料（新渡輪 2026-08-10 生效；新大嶼山巴士 3M/N35 及 1/N1 2025-01-05 生效）
+        const SCHEDULE_ROUTES = [
+            {
+                id: "ferry-central-to-mw",
+                type: "船",
+                serviceName: "新渡輪 (高速船)",
+                routeLabel: "中環 → 梅窩",
+                directionGroup: "IN_MW",
+                fares: {
+                    "平日": { adult: "$33.5", child: "$16.8", senior: "$16.8 / $2*" },
+                    "假日": { adult: "$48.5", child: "$24.3", senior: "$24.3 / $2*" }
+                },
+                schedules: {
+                    "平日": [
+                        { time: "06:10" }, { time: "07:00" }, { time: "07:40" }, { time: "08:30" }, { time: "09:00" },
+                        { time: "09:50" }, { time: "10:30" }, { time: "11:10" }, { time: "11:50" }, { time: "12:30" },
+                        { time: "13:10" }, { time: "13:50" }, { time: "14:30" }, { time: "15:10" }, { time: "15:50" },
+                        { time: "16:30" }, { time: "17:20" }, { time: "17:40" }, { time: "18:00" }, { time: "18:30" },
+                        { time: "19:00" }, { time: "19:30" }, { time: "20:00" }, { time: "20:40" }, { time: "21:20" },
+                        { time: "22:00" }, { time: "22:45" }, { time: "23:30" }, { time: "00:30" },
+                        { time: "03:00", note: "中環5號碼頭開" }
+                    ],
+                    "假日": [
+                        { time: "07:00" }, { time: "08:00" }, { time: "08:30" }, { time: "09:00" }, { time: "09:40" },
+                        { time: "10:20" }, { time: "11:00" }, { time: "12:00" }, { time: "13:00" }, { time: "13:40" },
+                        { time: "14:20" }, { time: "15:00" }, { time: "15:40" }, { time: "16:20" }, { time: "17:00" },
+                        { time: "17:40" }, { time: "18:20" }, { time: "19:00" }, { time: "19:40" }, { time: "20:20" },
+                        { time: "21:00" }, { time: "21:40" }, { time: "22:20" }, { time: "23:00" }, { time: "23:40" },
+                        { time: "00:30" }, { time: "03:00", note: "中環5號碼頭開" }
+                    ]
+                }
+            },
+            {
+                id: "ferry-mw-to-central",
+                type: "船",
+                serviceName: "新渡輪 (高速船)",
+                routeLabel: "梅窩 → 中環",
+                directionGroup: "OUT_MW",
+                fares: {
+                    "平日": { adult: "$33.5", child: "$16.8", senior: "$16.8 / $2*" },
+                    "假日": { adult: "$48.5", child: "$24.3", senior: "$24.3 / $2*" }
+                },
+                schedules: {
+                    "平日": [
+                        { time: "05:55" }, { time: "06:20" }, { time: "06:50" }, { time: "07:15" }, { time: "07:45" },
+                        { time: "08:05" }, { time: "08:30" }, { time: "09:00" }, { time: "09:30" }, { time: "10:00" },
+                        { time: "10:40" }, { time: "11:30" }, { time: "12:10" }, { time: "12:50" }, { time: "13:30" },
+                        { time: "14:10" }, { time: "14:50" }, { time: "15:30" }, { time: "16:10" }, { time: "16:50" },
+                        { time: "17:30" }, { time: "18:10" }, { time: "18:40" }, { time: "19:40" }, { time: "20:30" },
+                        { time: "21:30" }, { time: "22:40" }, { time: "23:30" }, { time: "03:40" }
+                    ],
+                    "假日": [
+                        { time: "06:20" }, { time: "07:05" }, { time: "08:00" }, { time: "08:40" }, { time: "09:20" },
+                        { time: "10:00" }, { time: "10:40" }, { time: "11:20" }, { time: "12:00" }, { time: "12:40" },
+                        { time: "13:20" }, { time: "14:00" }, { time: "14:40" }, { time: "15:20" }, { time: "16:00" },
+                        { time: "16:40" }, { time: "17:20" }, { time: "18:00" }, { time: "18:40" }, { time: "19:20" },
+                        { time: "20:00" }, { time: "20:40" }, { time: "21:20" }, { time: "22:00" }, { time: "22:50" },
+                        { time: "23:30" }, { time: "03:40" }
+                    ]
+                }
+            },
+            {
+                id: "bus-tungchung-to-mw",
+                type: "巴士",
+                serviceName: "3M / N35",
+                routeLabel: "東涌站 → 梅窩碼頭",
+                directionGroup: "IN_MW",
+                fares: {
+                    "平日": { adult: "$12.5", child: "$6.3", senior: "$6.3 / $2*" },
+                    "假日": { adult: "$19.6", child: "$9.8", senior: "$9.8 / $2*" }
+                },
+                schedules: {
+                    "平日": [
+                        { time: "06:00" }, { time: "06:50" }, { time: "07:00" }, { time: "07:25", note: "經北大嶼山醫院" },
+                        { time: "07:35" }, { time: "07:50" }, { time: "08:15", note: "經北大嶼山醫院" }, { time: "08:35" },
+                        { time: "08:55" }, { time: "09:15" }, { time: "09:35" }, { time: "09:55" }, { time: "10:15" },
+                        { time: "10:40", note: "經北大嶼山醫院" }, { time: "11:05" }, { time: "11:30" }, { time: "11:55" },
+                        { time: "12:20" }, { time: "12:45" }, { time: "13:05", note: "經北大嶼山醫院" }, { time: "13:25" },
+                        { time: "13:50" }, { time: "14:10" }, { time: "14:35", note: "經北大嶼山醫院" }, { time: "14:55" },
+                        { time: "15:20" }, { time: "15:45" }, { time: "16:05" }, { time: "16:15" }, { time: "16:30", note: "經北大嶼山醫院" },
+                        { time: "16:45" }, { time: "17:00" }, { time: "17:15" }, { time: "17:35" }, { time: "17:50" },
+                        { time: "18:05" }, { time: "18:20" }, { time: "18:35" }, { time: "18:50" }, { time: "19:10", note: "經北大嶼山醫院" },
+                        { time: "19:30" }, { time: "19:50" }, { time: "20:10" }, { time: "20:35" }, { time: "21:00", note: "經北大嶼山醫院" },
+                        { time: "21:25" }, { time: "21:55" }, { time: "22:25" }, { time: "22:50" }, { time: "23:25" },
+                        { time: "00:15" }, { time: "00:50" },
+                        { time: "01:45", note: "N35 預計開出" }, { time: "04:45", note: "N35 預計開出" }
+                    ],
+                    "假日": [
+                        { time: "06:00" }, { time: "07:00" }, { time: "07:25", note: "經北大嶼山醫院" }, { time: "07:45" },
+                        { time: "08:05" }, { time: "08:20" }, { time: "08:40" }, { time: "09:00" }, { time: "09:15" },
+                        { time: "09:35" }, { time: "09:50" }, { time: "10:05" }, { time: "10:25" }, { time: "10:40", note: "經北大嶼山醫院" },
+                        { time: "10:55" }, { time: "11:10" }, { time: "11:25" }, { time: "11:40" }, { time: "11:55" },
+                        { time: "12:10" }, { time: "12:25" }, { time: "12:40" }, { time: "12:55", note: "經北大嶼山醫院" },
+                        { time: "13:10" }, { time: "13:25" }, { time: "13:40" }, { time: "13:55" }, { time: "14:10" },
+                        { time: "14:25" }, { time: "14:40", note: "經北大嶼山醫院" }, { time: "14:55" }, { time: "15:10" },
+                        { time: "15:25" }, { time: "15:40" }, { time: "16:00" }, { time: "16:15" }, { time: "16:30", note: "經北大嶼山醫院" },
+                        { time: "16:45" }, { time: "17:05" }, { time: "17:25" }, { time: "17:45" }, { time: "18:05" },
+                        { time: "18:20" }, { time: "18:40" }, { time: "19:00", note: "經北大嶼山醫院" }, { time: "19:20" },
+                        { time: "19:45" }, { time: "20:10" }, { time: "20:35" }, { time: "21:00", note: "經北大嶼山醫院" },
+                        { time: "21:25" }, { time: "21:50" }, { time: "22:25" }, { time: "22:50" }, { time: "23:25" },
+                        { time: "00:15" }, { time: "00:50" },
+                        { time: "01:45", note: "N35 預計開出" }, { time: "04:45", note: "N35 預計開出" }
+                    ]
+                }
+            },
+            {
+                id: "bus-mw-to-tungchung",
+                type: "巴士",
+                serviceName: "3M / N35",
+                routeLabel: "梅窩碼頭 → 東涌站",
+                directionGroup: "OUT_MW",
+                fares: {
+                    "平日": { adult: "$12.5", child: "$6.3", senior: "$6.3 / $2*" },
+                    "假日": { adult: "$19.6", child: "$9.8", senior: "$9.8 / $2*" }
+                },
+                schedules: {
+                    "平日": [
+                        { time: "06:00" }, { time: "06:20", note: "經北大嶼山醫院" }, { time: "06:40" }, { time: "06:55" },
+                        { time: "07:05", note: "上課日不經舊墟" }, { time: "07:10" }, { time: "07:15", note: "上課日不經舊墟" },
+                        { time: "07:20", note: "經北大嶼山醫院" }, { time: "07:40" }, { time: "07:55" }, { time: "08:15" },
+                        { time: "08:35" }, { time: "08:55" }, { time: "09:20" }, { time: "09:45", note: "經北大嶼山醫院" },
+                        { time: "10:10" }, { time: "10:35" }, { time: "10:55" }, { time: "11:20" }, { time: "11:45" },
+                        { time: "12:05", note: "經北大嶼山醫院" }, { time: "12:25" }, { time: "12:50" }, { time: "13:10" },
+                        { time: "13:35" }, { time: "14:00" }, { time: "14:20", note: "經北大嶼山醫院" }, { time: "14:45" },
+                        { time: "15:05" }, { time: "15:25" }, { time: "15:50" }, { time: "16:10" }, { time: "16:25" },
+                        { time: "16:45" }, { time: "17:00", note: "經北大嶼山醫院" }, { time: "17:15" }, { time: "17:30" },
+                        { time: "17:45" }, { time: "18:00" }, { time: "18:15" }, { time: "18:35" }, { time: "19:00" },
+                        { time: "19:30" }, { time: "20:00", note: "經北大嶼山醫院" }, { time: "20:30" }, { time: "21:00" },
+                        { time: "21:30" }, { time: "22:25" }, { time: "23:05" }, { time: "23:45" }
+                    ],
+                    "假日": [
+                        { time: "06:20" }, { time: "06:40" }, { time: "07:00" }, { time: "07:20", note: "經北大嶼山醫院" },
+                        { time: "07:40" }, { time: "08:00" }, { time: "08:20" }, { time: "08:40" }, { time: "09:00" },
+                        { time: "09:20" }, { time: "09:40" }, { time: "10:00" }, { time: "10:20", note: "經北大嶼山醫院" },
+                        { time: "10:40" }, { time: "11:00" }, { time: "11:20" }, { time: "11:40" }, { time: "12:00", note: "經北大嶼山醫院" },
+                        { time: "12:15" }, { time: "12:30" }, { time: "12:45" }, { time: "13:00" }, { time: "13:15" },
+                        { time: "13:30" }, { time: "13:45" }, { time: "14:00" }, { time: "14:15", note: "經北大嶼山醫院" },
+                        { time: "14:30" }, { time: "14:45" }, { time: "15:00" }, { time: "15:15" }, { time: "15:30" },
+                        { time: "15:45" }, { time: "16:00" }, { time: "16:15" }, { time: "16:30" }, { time: "16:45" },
+                        { time: "17:00", note: "經北大嶼山醫院" }, { time: "17:15" }, { time: "17:30" }, { time: "17:45" },
+                        { time: "18:00" }, { time: "18:15" }, { time: "18:30" }, { time: "18:45" }, { time: "19:00" },
+                        { time: "19:15" }, { time: "19:30" }, { time: "19:50", note: "經北大嶼山醫院" }, { time: "20:10" },
+                        { time: "20:35" }, { time: "21:00" }, { time: "21:30" }, { time: "22:25" }, { time: "23:05" },
+                        { time: "23:45" }
+                    ]
+                }
+            },
+            {
+                id: "bus-taio-to-mw",
+                type: "巴士",
+                serviceName: "1 / N1",
+                routeLabel: "大澳 → 梅窩碼頭",
+                directionGroup: "IN_MW",
+                fares: {
+                    "平日": { adult: "$12.8", child: "$6.4", senior: "$6.4 / $2*" },
+                    "假日": { adult: "$21.1", child: "$10.6", senior: "$10.6 / $2*" }
+                },
+                schedules: {
+                    "平日": [
+                        { time: "06:10" }, { time: "06:40" }, { time: "07:10" }, { time: "07:40" }, { time: "08:15" },
+                        { time: "08:50" }, { time: "09:25" }, { time: "10:00" }, { time: "10:35" }, { time: "11:10" },
+                        { time: "11:45" }, { time: "12:20" }, { time: "12:55" }, { time: "13:30" }, { time: "14:05" },
+                        { time: "14:40" }, { time: "15:15" }, { time: "15:50" }, { time: "16:25" }, { time: "17:00" },
+                        { time: "17:35" }, { time: "18:10" }, { time: "18:45" }, { time: "19:20" }, { time: "20:00" },
+                        { time: "20:45" }, { time: "21:30" }, { time: "22:30" }, { time: "23:15" },
+                        { time: "00:35", note: "N1" }, { time: "03:50", note: "N1" }
+                    ],
+                    "假日": [
+                        { time: "06:30" }, { time: "07:15" }, { time: "08:00" }, { time: "08:35" }, { time: "09:10" },
+                        { time: "09:45" }, { time: "10:20" }, { time: "10:55" }, { time: "11:30" }, { time: "12:05" },
+                        { time: "12:40" }, { time: "13:15" }, { time: "13:50" }, { time: "14:25" }, { time: "15:00" },
+                        { time: "15:35" }, { time: "16:10" }, { time: "16:45" }, { time: "17:20" }, { time: "17:55" },
+                        { time: "18:30" }, { time: "19:05" }, { time: "19:45" }, { time: "20:30" }, { time: "21:15" },
+                        { time: "22:00" }, { time: "23:00" }, { time: "00:35", note: "N1" }, { time: "03:50", note: "N1" }
+                    ]
+                }
+            },
+            {
+                id: "bus-mw-to-taio",
+                type: "巴士",
+                serviceName: "1 / N1",
+                routeLabel: "梅窩碼頭 → 大澳",
+                directionGroup: "OUT_MW",
+                fares: {
+                    "平日": { adult: "$12.8", child: "$6.4", senior: "$6.4 / $2*" },
+                    "假日": { adult: "$21.1", child: "$10.6", senior: "$10.6 / $2*" }
+                },
+                schedules: {
+                    "平日": [
+                        { time: "06:00" }, { time: "06:40" }, { time: "07:15" }, { time: "07:50" }, { time: "08:25" },
+                        { time: "09:00" }, { time: "09:35" }, { time: "10:10" }, { time: "10:45" }, { time: "11:20" },
+                        { time: "11:55" }, { time: "12:30" }, { time: "13:05" }, { time: "13:40" }, { time: "14:15" },
+                        { time: "14:50" }, { time: "15:25" }, { time: "16:00" }, { time: "16:35" }, { time: "17:10" },
+                        { time: "17:45" }, { time: "18:20" }, { time: "18:55" }, { time: "19:30" }, { time: "20:10" },
+                        { time: "20:55" }, { time: "21:45" }, { time: "22:45" }, { time: "23:45" },
+                        { time: "01:15", note: "N1" }, { time: "04:15", note: "N1" }
+                    ],
+                    "假日": [
+                        { time: "06:15" }, { time: "07:00" }, { time: "07:45" }, { time: "08:20" }, { time: "08:55" },
+                        { time: "09:30" }, { time: "10:05" }, { time: "10:40" }, { time: "11:15" }, { time: "11:50" },
+                        { time: "12:25" }, { time: "13:00" }, { time: "13:35" }, { time: "14:10" }, { time: "14:45" },
+                        { time: "15:20" }, { time: "15:55" }, { time: "16:30" }, { time: "17:05" }, { time: "17:40" },
+                        { time: "18:15" }, { time: "18:50" }, { time: "19:25" }, { time: "20:10" }, { time: "20:55" },
+                        { time: "21:45" }, { time: "22:45" }, { time: "23:45" },
+                        { time: "01:15", note: "N1" }, { time: "04:15", note: "N1" }
+                    ]
+                }
+            }
+        ];
+
+        // 安全存取 localStorage（避免 Google Sites 內嵌沙盒報 SecurityError）
+        function safeGetStorage(key) {
+            try { return localStorage.getItem(key); } catch (e) { return null; }
+        }
+        function safeSetStorage(key, val) {
+            try { localStorage.setItem(key, val); } catch (e) {}
+        }
+
+        function formatDateKey(d) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, "0");
+            const day = String(d.getDate()).padStart(2, "0");
+            return `${y}${m}${day}`;
+        }
+
+        function getPublicHolidayName(dateObj) {
+            const key = formatDateKey(dateObj);
+            return (state.publicHolidays && state.publicHolidays[key]) || null;
+        }
+
+        function detectAutoDayType(dateObj = new Date()) {
+            const holidayName = getPublicHolidayName(dateObj);
+            if (holidayName) return "假日";
+            return dateObj.getDay() === 0 ? "假日" : "平日";
+        }
+
+        async function loadHKPublicHolidays() {
+            const cached = safeGetStorage("hk_public_holidays_v1");
+            if (cached) {
+                try {
+                    const parsed = JSON.parse(cached);
+                    state.publicHolidays = { ...state.publicHolidays, ...parsed };
+                } catch (e) {}
+            }
+            try {
+                const res = await fetch("https://www.1823.gov.hk/common/ical/tc.json");
+                if (!res.ok) return;
+                const data = await res.json();
+                const events = data?.vcalendar?.[0]?.vevent || [];
+                const map = {};
+                events.forEach(ev => {
+                    const dt = ev.dtstart?.[0];
+                    const summary = ev.summary;
+                    if (dt && summary) map[dt.slice(0, 8)] = summary;
+                });
+                if (Object.keys(map).length > 0) {
+                    state.publicHolidays = { ...state.publicHolidays, ...map };
+                    safeSetStorage("hk_public_holidays_v1", JSON.stringify(map));
+                    tickClock();
+                    renderRoutes();
+                }
+            } catch (e) {
+                // 內嵌環境離線或被阻擋時，自動使用內建 2026 假期清單
+            }
+        }
+
+        function getCurrentReferenceTime() {
+            const now = new Date();
+            if (!state.simTimeStr) return now;
+            const [h, m] = state.simTimeStr.split(":").map(Number);
+            const ref = new Date(now);
+            ref.setHours(h, m, 0, 0);
+            return ref;
+        }
+
+        function timeStrToServiceMinutes(timeStr) {
+            const [h, m] = timeStr.split(":").map(Number);
+            let mins = h * 60 + m;
+            // 深夜 00:00 ~ 04:59 歸入當日服務尾段，方便排序與比對
+            if (h < 5) mins += 1440;
+            return mins;
+        }
+
+        function getNowServiceMinutes(nowDate) {
+            const h = nowDate.getHours();
+            const m = nowDate.getMinutes();
+            let mins = h * 60 + m;
+            if (h < 5) mins += 1440;
+            return mins;
+        }
+
+        function getDistanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) ** 2 +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function setDayType(type, isManual = false) {
+            state.dayType = type;
+            if (isManual) state.manualDayOverride = true;
+            const btnWork = document.getElementById("btn-workday");
+            const btnHol = document.getElementById("btn-holiday");
+            if (btnWork && btnHol) {
+                const activeCls = "py-1.5 px-2 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 flex items-center justify-center gap-1 bg-white text-slate-900 shadow-sm";
+                const idleCls = "py-1.5 px-2 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 flex items-center justify-center gap-1 text-slate-300 hover:text-white";
+                btnWork.className = type === "平日" ? activeCls : idleCls;
+                btnHol.className = type === "假日" ? activeCls : idleCls;
+            }
+            renderRoutes();
+        }
+
+        function setFilterType(type) {
+            state.filterType = type;
+            document.querySelectorAll(".filter-btn").forEach(btn => {
+                const active = btn.dataset.filter === type;
+                btn.className = active
+                    ? "filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition"
+                    : "filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition";
+            });
+            renderRoutes();
+        }
+
+        function updateDirectionUI() {
+            document.querySelectorAll(".dir-btn").forEach(btn => {
+                const active = btn.dataset.dir === state.filterDirection;
+                btn.className = active
+                    ? "dir-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-600 text-white shadow-sm transition"
+                    : "dir-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition";
+            });
+        }
+
+        function handleManualDirectionChange(dir) {
+            state.filterDirection = dir;
+            if (dir === "IN_MW" || dir === "OUT_MW") {
+                state.preferredDirection = dir;
+            }
+            updateDirectionUI();
+            renderRoutes();
+        }
+
+        function setManualLocationPreset(preset) {
+            const isMuiWo = preset === "MUIWO";
+            state.preferredDirection = isMuiWo ? "OUT_MW" : "IN_MW";
+            state.filterDirection = "ALL";
+            safeSetStorage("muiwo_loc_preset", preset);
+            updateDirectionUI();
+
+            const btnMw = document.getElementById("btn-preset-muiwo");
+            const btnCity = document.getElementById("btn-preset-city");
+            if (btnMw && btnCity) {
+                btnMw.className = isMuiWo
+                    ? "cursor-pointer px-2.5 py-1 rounded-lg bg-teal-600 text-white border border-teal-700 font-bold shadow-sm transition"
+                    : "cursor-pointer px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 font-bold hover:bg-teal-100 transition";
+                btnCity.className = !isMuiWo
+                    ? "cursor-pointer px-2.5 py-1 rounded-lg bg-amber-500 text-white border border-amber-600 font-bold shadow-sm transition"
+                    : "cursor-pointer px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold hover:bg-amber-100 transition";
+            }
+
+            const detailText = document.getElementById("loc-detail-text");
+            if (detailText) {
+                detailText.textContent = isMuiWo
+                    ? "已選擇「我在梅窩」（梅窩出發優先）"
+                    : "已選擇「不在梅窩」（前往梅窩優先）";
+            }
+            renderRoutes();
+        }
+
+        function applyLocationCoordinates(lat, lng, accuracy) {
+            const distToMuiWo = getDistanceKm(lat, lng, 22.2646, 113.9982);
+            const inMuiWo = distToMuiWo <= 3.5;
+            state.preferredDirection = inMuiWo ? "OUT_MW" : "IN_MW";
+            const detailText = document.getElementById("loc-detail-text");
+            if (detailText) {
+                detailText.textContent = `${inMuiWo ? "梅窩範圍內" : "梅窩以外"}（距碼頭約 ${distToMuiWo.toFixed(1)} km）`;
+            }
+            renderRoutes();
+        }
+
+        function handleSimTimeChange(val) {
+            state.simTimeStr = val || null;
+            const resetBtn = document.getElementById("btn-reset-time");
+            if (resetBtn) resetBtn.classList.toggle("hidden", !state.simTimeStr);
+            renderRoutes();
+        }
+
+        function resetSimTime() {
+            state.simTimeStr = null;
+            const input = document.getElementById("sim-time-input");
+            const resetBtn = document.getElementById("btn-reset-time");
+            if (input) input.value = "";
+            if (resetBtn) resetBtn.classList.add("hidden");
+            renderRoutes();
+        }
+
+        /**
+         * 偵測 GPS 定位並自動設定優先顯示方向
+         */
+        function openStandaloneForGPS(e) {
+            if (e && typeof e.preventDefault === "function") e.preventDefault();
+            try {
+                const targetUrl = window.location.href;
+                window.open(targetUrl, "_blank", "noopener,noreferrer");
+            } catch (err) {
+                console.warn("Unable to open standalone window:", err);
+            }
+        }
+
+        function detectLocationAndSetDirection(forceGps = false) {
+            const detailText = document.getElementById("loc-detail-text");
+            if (!navigator.geolocation) {
+                if (detailText) {
+                    detailText.innerHTML = `<span class="text-amber-700 font-bold">無法讀取 GPS，請點右側「我在梅窩 / 不在梅窩」切換</span>`;
+                }
+                renderRoutes();
+                return;
+            }
+            if (detailText && forceGps) {
+                detailText.textContent = "正在重新偵測 GPS...";
+            }
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const { latitude, longitude, accuracy } = pos.coords;
+                    applyLocationCoordinates(latitude, longitude, accuracy);
+                },
+                () => {
+                    if (detailText) {
+                        detailText.innerHTML = `<span class="text-amber-700 font-bold">無法讀取 GPS，請點右側「我在梅窩 / 不在梅窩」切換</span>`;
+                    }
+                    renderRoutes();
+                },
+                { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+            );
+        }
+
+        /**
+         * 取得指定路線的 1 班已過去 + 4 班即將開出班次（支援深夜自動銜接翌日班次）
+         */
+        function getFiveDepartures(route, nowDate) {
+            const nowMins = getNowServiceMinutes(nowDate);
+            const todayList = route.schedules[state.dayType] || [];
+            const mappedToday = todayList.map(item => {
+                const sMins = timeStrToServiceMinutes(item.time);
+                return {
+                    time: item.time,
+                    note: item.note || "",
+                    serviceMins: sMins,
+                    diffMins: sMins - nowMins,
+                    isNextDay: false
+                };
+            });
+
+            const pastItems = mappedToday.filter(x => x.diffMins < 0);
+            const lastPast = pastItems.length > 0 ? pastItems[pastItems.length - 1] : null;
+            const upcomingToday = mappedToday.filter(x => x.diffMins >= 0);
+
+            const upcoming = [...upcomingToday.slice(0, 4)];
+
+            // 若今日剩餘班次不足 4 班，自動銜接次日班次
+            if (upcoming.length < 4) {
+                const tomorrowDate = new Date(nowDate);
+                tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+                const nextDayType = state.manualDayOverride ? state.dayType : detectAutoDayType(tomorrowDate);
+                const nextDayList = route.schedules[nextDayType] || todayList;
+
+                const needed = 4 - upcoming.length;
+                for (let i = 0; i < Math.min(needed, nextDayList.length); i++) {
+                    const item = nextDayList[i];
+                    const nextMins = timeStrToServiceMinutes(item.time) + 1440;
+                    upcoming.push({
+                        time: item.time,
+                        note: item.note || "",
+                        serviceMins: nextMins,
+                        diffMins: nextMins - nowMins,
+                        isNextDay: true
+                    });
+                }
+            }
+
+            return { lastPast, upcoming };
+        }
+
+        /**
+         * 格式化相對時間提示（例如：12分後、1h25m後、過8分）
+         */
+        function formatRelativeTime(diffMins, isPast) {
+            const absMins = Math.abs(Math.round(diffMins));
+            if (isPast) {
+                if (absMins < 60) return `過${absMins}分`;
+                const h = Math.floor(absMins / 60);
+                const m = absMins % 60;
+                return m > 0 ? `過${h}h${m}m` : `過${h}小時`;
+            } else {
+                if (absMins === 0) return "即將開出";
+                if (absMins < 60) return `${absMins}分後`;
+                const h = Math.floor(absMins / 60);
+                const m = absMins % 60;
+                return m > 0 ? `${h}h${m}m後` : `${h}小時後`;
+            }
+        }
+
+        function renderRoutes() {
+            const container = document.getElementById("routes-container");
+            const nowDate = getCurrentReferenceTime();
+            const isMobile = window.innerWidth < 640;
+
+            // 定義三大交通工具分組（交通工具為先，各有專屬底色區塊）
+            const SERVICE_GROUPS = [
+                {
+                    key: "ferry",
+                    title: "⛴️ 新渡輪（中環 ↔ 梅窩高速船）",
+                    sectionBg: "bg-teal-50/70 border-teal-200/90",
+                    titleColor: "text-teal-900",
+                    match: r => r.type === "船"
+                },
+                {
+                    key: "bus3m",
+                    title: "🚌 新大嶼山巴士 3M / N35（東涌 ↔ 梅窩）",
+                    sectionBg: "bg-amber-50/75 border-amber-200/90",
+                    titleColor: "text-amber-900",
+                    match: r => r.id.includes("tungchung")
+                },
+                {
+                    key: "bus1",
+                    title: "🚌 新大嶼山巴士 1 / N1（大澳 ↔ 梅窩）",
+                    sectionBg: "bg-indigo-50/70 border-indigo-200/90",
+                    titleColor: "text-indigo-900",
+                    match: r => r.id.includes("taio")
+                }
+            ];
+
+            const baseFiltered = SCHEDULE_ROUTES.filter(r => {
+                if (state.filterType !== "ALL" && r.type !== state.filterType) return false;
+                if (state.filterDirection !== "ALL" && r.directionGroup !== state.filterDirection) return false;
+                return true;
+            });
+
+            if (baseFiltered.length === 0) {
+                container.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center text-slate-400 text-sm font-medium border border-slate-200">沒有符合條件的路線</div>`;
+                return;
+            }
+
+            // 渲染單張路線卡片的輔助函式
+            const renderRouteCard = (route) => {
+                const { lastPast, upcoming } = getFiveDepartures(route, nowDate);
+                const isFerry = route.type === "船";
+                const isBus1 = route.id.includes("taio");
+
+                const badgeStyle = isFerry
+                    ? "bg-teal-100/80 text-teal-900 border-teal-300"
+                    : (isBus1 ? "bg-indigo-100/80 text-indigo-900 border-indigo-300" : "bg-orange-100/80 text-orange-900 border-orange-300");
+                const topAccent = isFerry
+                    ? "from-teal-500 to-emerald-500"
+                    : (isBus1 ? "from-indigo-500 to-blue-500" : "from-orange-500 to-amber-500");
+                const iconEmoji = isFerry ? "⛴️" : "🚌";
+
+                const pastCardHtml = lastPast ? `
+                    <div class="relative rounded-xl bg-slate-100/90 border border-slate-200/90 px-1 py-1.5 sm:p-2.5 flex flex-col items-center justify-center text-center opacity-80">
+                        <span class="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 mb-0.5">已過</span>
+                        <div class="text-sm sm:text-xl font-extrabold font-mono text-slate-500 line-through decoration-slate-400 leading-tight">${lastPast.time}</div>
+                        <div class="text-[9px] sm:text-[11px] font-medium text-slate-500 mt-0.5 truncate max-w-full">${formatRelativeTime(lastPast.diffMins, true)}</div>
+                        ${!isMobile && lastPast.note ? `<div class="mt-1 text-[10px] text-slate-500 bg-white/70 px-1.5 py-0.5 rounded truncate max-w-full" title="${lastPast.note}">${lastPast.note}</div>` : ""}
+                    </div>
+                ` : "";
+
+                const upcomingCardsHtml = upcoming.map((item, idx) => {
+                    const nextDayTag = item.isNextDay ? `<span class="text-[8px] sm:text-[9px] font-bold px-1 rounded bg-amber-400 text-slate-950 ml-0.5">明日</span>` : "";
+                    if (idx === 0) {
+                        return `
+                            <div class="relative rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white px-1 py-1.5 sm:p-2.5 flex flex-col items-center justify-center text-center shadow-md next-departure-pulse border border-emerald-400">
+                                <span class="text-[9px] sm:text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-white text-emerald-800 mb-0.5 shadow-sm inline-flex items-center">下一班${nextDayTag}</span>
+                                <div class="text-sm sm:text-2xl font-black font-mono tracking-tight leading-tight">${item.time}</div>
+                                <div class="text-[9px] sm:text-[11px] font-bold text-emerald-100 mt-0.5 truncate max-w-full">${formatRelativeTime(item.diffMins, false)}</div>
+                                ${!isMobile && item.note ? `<div class="mt-1 text-[10px] text-emerald-950 bg-emerald-200/90 font-bold px-1.5 py-0.5 rounded truncate max-w-full" title="${item.note}">${item.note}</div>` : ""}
+                            </div>
+                        `;
+                    } else {
+                        return `
+                            <div class="relative rounded-xl bg-white border border-slate-200 hover:border-teal-300 px-1 py-1.5 sm:p-2.5 flex flex-col items-center justify-center text-center shadow-xs transition">
+                                <span class="text-[9px] sm:text-[10px] font-bold text-slate-400 mb-0.5 inline-flex items-center">+${idx + 1}班${nextDayTag}</span>
+                                <div class="text-sm sm:text-xl font-extrabold font-mono text-slate-800 leading-tight">${item.time}</div>
+                                <div class="text-[9px] sm:text-[11px] font-medium text-teal-700 mt-0.5 truncate max-w-full">${formatRelativeTime(item.diffMins, false)}</div>
+                                ${!isMobile && item.note ? `<div class="mt-1 text-[10px] text-amber-800 bg-amber-50 border border-amber-200/80 px-1.5 py-0.5 rounded truncate max-w-full" title="${item.note}">${item.note}</div>` : ""}
+                            </div>
+                        `;
+                    }
+                }).join("");
+
+                const activeNotes = [lastPast, ...upcoming]
+                    .filter(x => x && x.note)
+                    .map(x => `${x.time} ${x.note}`);
+                const uniqueNotesHtml = (isMobile && activeNotes.length > 0)
+                    ? `<div class="mt-1.5 text-[10px] text-amber-800 bg-amber-50/90 border border-amber-200/70 rounded-lg px-2 py-1 truncate">註：${[...new Set(activeNotes)].join("；")}</div>`
+                    : "";
+
+                return `
+                    <article class="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
+                        <div class="h-1 w-full bg-gradient-to-r ${topAccent}"></div>
+                        <div class="p-2.5 sm:p-4">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="inline-flex items-center gap-1 text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-md border shrink-0 ${badgeStyle}">
+                                        ${iconEmoji} ${route.serviceName}
+                                    </span>
+                                    <h2 class="text-sm sm:text-lg font-black text-slate-900 truncate">
+                                        ${route.routeLabel}
+                                    </h2>
+                                </div>
+                                <button onclick="openTimetableModal('${route.id}')"
+                                    class="text-[11px] font-bold text-slate-500 hover:text-teal-700 bg-slate-100 hover:bg-teal-50 px-2 py-1 rounded-lg transition shrink-0">
+                                    全日表 ›
+                                </button>
+                            </div>
+                            ${(() => {
+                                const f = route.fares && route.fares[state.dayType];
+                                if (!f) return "";
+                                const fareCls = state.dayType === "假日"
+                                    ? "bg-amber-50 text-amber-900 border-amber-200/90"
+                                    : "bg-slate-50 text-slate-700 border-slate-200/80";
+                                return `
+                                    <div class="flex flex-wrap items-center gap-1.5 mb-2 text-[10px] sm:text-[11px] font-bold">
+                                        <span class="px-1.5 py-0.5 rounded border ${fareCls}">成人 ${f.adult}</span>
+                                        <span class="px-1.5 py-0.5 rounded border ${fareCls}">小童 ${f.child}</span>
+                                        <span class="px-1.5 py-0.5 rounded border ${fareCls}">長者 ${f.senior}</span>
+                                    </div>
+                                `;
+                            })()}
+
+                            <!-- 5 格橫向並列顯示 (1 班已過去 + 4 班即將開出) -->
+                            <div class="grid grid-cols-5 gap-1 sm:gap-2.5">
+                                ${pastCardHtml}
+                                ${upcomingCardsHtml}
+                            </div>
+                            ${uniqueNotesHtml}
+                        </div>
+                    </article>
+                `;
+            };
+
+            // 依交通工具分組渲染（各有專屬底色，組內依定位方向排序）
+            container.innerHTML = SERVICE_GROUPS.map(group => {
+                const groupRoutes = baseFiltered
+                    .filter(group.match)
+                    .sort((a, b) => {
+                        const aDirPriority = a.directionGroup === state.preferredDirection ? 0 : 1;
+                        const bDirPriority = b.directionGroup === state.preferredDirection ? 0 : 1;
+                        return aDirPriority - bDirPriority;
+                    });
+
+                if (groupRoutes.length === 0) return "";
+
+                const orderBadge = state.preferredDirection === "OUT_MW"
+                    ? "梅窩出發優先"
+                    : "前往梅窩優先";
+
+                return `
+                    <section class="rounded-2xl border p-2 sm:p-3.5 space-y-2 sm:space-y-3 ${group.sectionBg}">
+                        <div class="flex items-center justify-between px-1">
+                            <h3 class="text-xs sm:text-sm font-black ${group.titleColor}">${group.title}</h3>
+                            <span class="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-white/80 text-slate-700 border border-slate-200/80">${orderBadge}</span>
+                        </div>
+                        <div class="space-y-2 sm:space-y-3">
+                            ${groupRoutes.map(renderRouteCard).join("")}
+                        </div>
+                    </section>
+                `;
+            }).join("");
+        }
+
+        function openTimetableModal(routeId) {
+            const route = SCHEDULE_ROUTES.find(r => r.id === routeId);
+            if (!route) return;
+
+            const nowDate = getCurrentReferenceTime();
+            const nowMins = getNowServiceMinutes(nowDate);
+            const list = route.schedules[state.dayType] || [];
+
+            document.getElementById("modal-badge").textContent = `${route.type} · ${route.serviceName}`;
+            document.getElementById("modal-title").textContent = route.routeLabel;
+            document.getElementById("modal-subtitle").textContent = `${state.dayType}時間表（共 ${list.length} 班）`;
+
+            const grid = document.getElementById("modal-grid");
+            grid.innerHTML = list.map(item => {
+                const sMins = timeStrToServiceMinutes(item.time);
+                const isPast = sMins < nowMins;
+                const cellClass = isPast
+                    ? "bg-slate-100 text-slate-400 border-slate-200 line-through"
+                    : "bg-emerald-50 text-emerald-900 border-emerald-200 font-bold";
+                return `
+                    <div class="border rounded-xl p-2 text-center ${cellClass}">
+                        <div class="font-mono text-sm font-extrabold">${item.time}</div>
+                        ${item.note ? `<div class="text-[10px] leading-tight mt-0.5 text-amber-700 no-underline">${item.note}</div>` : ""}
+                    </div>
+                `;
+            }).join("");
+
+            document.getElementById("timetable-modal").classList.remove("hidden");
+        }
+
+        function closeTimetableModal() {
+            document.getElementById("timetable-modal").classList.add("hidden");
+        }
+
+        function closeModalOnBackdrop(e) {
+            if (e.target.id === "timetable-modal") {
+                closeTimetableModal();
+            }
+        }
+
+        function tickClock() {
+            const now = new Date();
+            const weekDays = ["日", "一", "二", "三", "四", "五", "六"];
+            const holidayName = getPublicHolidayName(now);
+            const dateStr = holidayName
+                ? `${now.getMonth() + 1}/${now.getDate()}(${weekDays[now.getDay()]}) · ${holidayName}`
+                : `${now.getMonth() + 1}/${now.getDate()}(${weekDays[now.getDay()]})`;
+            const timeStr = now.toTimeString().slice(0, 8);
+
+            document.getElementById("live-date-label").textContent = dateStr;
+            document.getElementById("live-clock").textContent = timeStr;
+
+            const autoType = detectAutoDayType(now);
+            document.getElementById("auto-day-hint").textContent = holidayName
+                ? `🎉 ${holidayName}：${autoType}`
+                : `星期${weekDays[now.getDay()]}：${autoType}`;
+
+            if (!state.manualDayOverride && state.dayType !== autoType) {
+                setDayType(autoType, false);
+            }
+            if (now.getSeconds() === 0 && !state.simTimeStr) {
+                renderRoutes();
+            }
+        }
+
+        window.addEventListener("DOMContentLoaded", () => {
+            // 綁定「我在梅窩 / 不在梅窩 / 重測 GPS」標準 DOM 點擊事件，確保在 Google Sites 沙盒內 100% 觸發
+            const btnPresetMw = document.getElementById("btn-preset-muiwo");
+            const btnPresetCity = document.getElementById("btn-preset-city");
+            const btnRetestGps = document.getElementById("btn-retest-gps");
+            const btnStandalone = document.getElementById("open-standalone-btn");
+
+            if (btnPresetMw) btnPresetMw.addEventListener("click", () => setManualLocationPreset("MUIWO"));
+            if (btnPresetCity) btnPresetCity.addEventListener("click", () => setManualLocationPreset("CITY"));
+            if (btnRetestGps) btnRetestGps.addEventListener("click", () => detectLocationAndSetDirection(true));
+            if (btnStandalone) btnStandalone.addEventListener("click", openStandaloneForGPS);
+
+            const now = new Date();
+            const initialDay = detectAutoDayType(now);
+            setDayType(initialDay, false);
+            loadHKPublicHolidays();
+            tickClock();
+            setInterval(tickClock, 1000);
+            window.addEventListener("resize", renderRoutes);
+            detectLocationAndSetDirection();
+        });
+    </script>
+</body>
+</html>
