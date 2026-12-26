@@ -954,11 +954,7 @@
             document.getElementById("timetable-modal").classList.add("hidden");
         }
 
-        function closeModalOnBackdrop(e) {
-            if (e.target.id === "timetable-modal") {
-                closeTimetableModal();
-            }
-        }
+        let lastRenderedMinuteKey = "";
 
         function tickClock() {
             const now = new Date();
@@ -980,7 +976,11 @@
             if (!state.manualDayOverride && state.dayType !== autoType) {
                 setDayType(autoType, false);
             }
-            if (now.getSeconds() === 0 && !state.simTimeStr) {
+
+            // 以「日期+小時+分鐘」偵測跨分鐘，確保即使背景省電暫停計時器也能即時更新班次
+            const currentMinuteKey = `${formatDateKey(now)}_${now.getHours()}_${now.getMinutes()}`;
+            if (!state.simTimeStr && currentMinuteKey !== lastRenderedMinuteKey) {
+                lastRenderedMinuteKey = currentMinuteKey;
                 renderRoutes();
             }
         }
@@ -1003,6 +1003,12 @@
             loadHKPublicHolidays();
             tickClock();
             setInterval(tickClock, 1000);
+            document.addEventListener("visibilitychange", () => {
+                if (!document.hidden) {
+                    tickClock();
+                    if (!state.simTimeStr) renderRoutes();
+                }
+            });
             window.addEventListener("resize", renderRoutes);
             detectLocationAndSetDirection();
         });
