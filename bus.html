@@ -108,7 +108,7 @@
         <!-- 查詢結果容器 -->
         <div id="resultContainer" class="hidden space-y-4">
             <!-- 找到的營辦商與方向切換區 (向上滑動時保留置頂顯示) -->
-            <section class="bg-white/95 backdrop-blur-md rounded-2xl shadow-md p-4 border border-slate-200/80 space-y-3 sticky top-[72px] z-20 transition-all">
+            <section id="stickyHeaderCard" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-md p-4 border border-slate-200/80 space-y-3 sticky top-[72px] z-20 transition-all">
                 <div class="flex items-center justify-between">
                     <div>
                         <h2 id="routeTitle" class="text-base font-bold text-slate-800"></h2>
@@ -758,17 +758,17 @@
                     if (seqEl) {
                         seqEl.classList.remove('bg-slate-100', 'text-slate-600');
                         seqEl.classList.add('bg-blue-600', 'text-white');
-                    }
-                    if (badge) {
-                        badge.textContent = `最近 · 約 ${minDistance} 米`;
-                        badge.classList.remove('hidden');
-                    }
-
-                    // 自動展開該站點的 ETA 並平滑捲動至畫面中央
+                    // 自動展開該站點的 ETA 並精準捲動至置頂卡片下方（動態計算高度避免遮擋站名）
                     if (card) {
                         await toggleStopETA(card, nearestStop.id, nearestStop.seq);
                         setTimeout(() => {
-                            card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            const headerEl = document.querySelector('header');
+                            const stickyCardEl = document.getElementById('stickyHeaderCard');
+                            const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 72;
+                            const stickyHeight = stickyCardEl ? stickyCardEl.getBoundingClientRect().height : 200;
+                            const offset = headerHeight + stickyHeight + 16; // 預留 16px 間距
+                            const targetY = card.getBoundingClientRect().top + window.scrollY - offset;
+                            window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
                         }, 150);
                     }
                 } else if (nearestStop) {
