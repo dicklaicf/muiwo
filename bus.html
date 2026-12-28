@@ -186,6 +186,29 @@
         let stopCoordCache = {}; // 快取站點經緯度 { lat, lng }
         let nlbRouteListCache = null; // 快取嶼巴所有路線清單
         const NEARBY_THRESHOLD_METERS = 1000; // 認定為「附近車站」的距離門檻 (1000 米)
+        let lastUpdatedTimestamp = 0; // 記錄最後更新的 Unix 時間戳記 (毫秒)
+        const SESSION_TIMEOUT_MS = 60 * 60 * 1000; // 逾時門檻：1 小時 (3,600,000 毫秒)
+
+        /**
+         * 檢查距離上次更新是否超過一小時，若超過則重設並回到最初頁面
+         */
+        function checkSessionTimeout() {
+            const resultContainer = document.getElementById('resultContainer');
+            if (resultContainer && !resultContainer.classList.contains('hidden') && lastUpdatedTimestamp > 0) {
+                if (Date.now() - lastUpdatedTimestamp > SESSION_TIMEOUT_MS) {
+                    resetToKeyboard(true);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    showMessage('資料更新已超過 1 小時，已自動為你重設回搜尋頁面。', 'info');
+                }
+            }
+        }
+
+        // 當網頁從背景切回前景，或每分鐘定時檢查是否超過一小時
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) checkSessionTimeout();
+        });
+        window.addEventListener('focus', checkSessionTimeout);
+        setInterval(checkSessionTimeout, 60 * 1000);
 
         /**
          * 計算兩點經緯度的直線距離 (Haversine 公式，單位：米)
@@ -318,6 +341,7 @@
                 if (stopsList) stopsList.innerHTML = '';
                 if (operatorTabs) operatorTabs.innerHTML = '';
                 availableOptions = [];
+                lastUpdatedTimestamp = 0;
                 emptyState.classList.remove('hidden');
             }
         }
@@ -924,6 +948,7 @@
          */
         function updateTimestamp() {
             const now = new Date();
+            lastUpdatedTimestamp = now.getTime();
             const timeStr = now.toLocaleTimeString('zh-Hant', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
             document.getElementById('lastUpdated').textContent = `更新於 ${timeStr}`;
         }
