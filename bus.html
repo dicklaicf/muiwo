@@ -758,6 +758,11 @@
                     if (seqEl) {
                         seqEl.classList.remove('bg-slate-100', 'text-slate-600');
                         seqEl.classList.add('bg-blue-600', 'text-white');
+                    }
+                    if (badge) {
+                        badge.textContent = `最近 · 約 ${minDistance} 米`;
+                        badge.classList.remove('hidden');
+                    }
                     // 自動展開該站點的 ETA 並精準捲動至置頂卡片下方（動態計算高度避免遮擋站名）
                     if (card) {
                         await toggleStopETA(card, nearestStop.id, nearestStop.seq);
