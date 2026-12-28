@@ -779,9 +779,14 @@
                 } else if (nearestStop) {
                     const km = (minDistance / 1000).toFixed(1);
                     updateGPSStatus('far', `已定位 · 最近 ${km} 公里`);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                 } else {
                     updateGPSStatus('error', '無站點座標資料');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
+            } else {
+                // 未開啟 GPS 或定位失敗時，回到第一站
+                window.scrollTo({ top: 0, behavior: 'smooth' });
             }
         }
 
