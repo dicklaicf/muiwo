@@ -206,6 +206,7 @@
             filterType: "ALL",
             filterDirection: "ALL",
             preferredDirection: "OUT_MW",
+            userCoords: null, // 取得 GPS 後存放 { lat, lng }，用來依距離排序「中環碼頭、東涌、大澳」
             simTimeStr: null,
             // 內建 2026–2027 年香港公眾假期離線備援清單（即使內嵌環境無法連線 data.gov.hk 也能正確辨識）
             publicHolidays: {
@@ -594,6 +595,7 @@
 
         function setManualLocationPreset(preset) {
             const isMuiWo = preset === "MUIWO";
+            state.userCoords = null; // 手動預設時還原基本排序：船 → 3M → 1
             state.preferredDirection = isMuiWo ? "OUT_MW" : "IN_MW";
             state.filterDirection = "ALL";
             safeSetStorage("muiwo_loc_preset", preset);
@@ -620,12 +622,13 @@
         }
 
         function applyLocationCoordinates(lat, lng, accuracy) {
+            state.userCoords = { lat, lng };
             const distToMuiWo = getDistanceKm(lat, lng, 22.2646, 113.9982);
             const inMuiWo = distToMuiWo <= 3.5;
             state.preferredDirection = inMuiWo ? "OUT_MW" : "IN_MW";
             const detailText = document.getElementById("loc-detail-text");
             if (detailText) {
-                detailText.textContent = `${inMuiWo ? "梅窩範圍內" : "梅窩以外"}（距碼頭約 ${distToMuiWo.toFixed(1)} km）`;
+                detailText.textContent = `${inMuiWo ? "梅窩範圍內" : "梅窩以外（已依距離排序）"}（距碼頭約 ${distToMuiWo.toFixed(1)} km）`;
             }
             renderRoutes();
         }
@@ -757,11 +760,14 @@
             const nowDate = getCurrentReferenceTime();
             const isMobile = window.innerWidth < 640;
 
-            // 定義三大交通工具分組（交通工具為先，各有專屬底色區塊）
+            // 定義三大交通工具分組（預設為 船 → 3M → 1；有 GPS 座標時依 中環碼頭、東涌、大澳 距離由短至長排序）
             const SERVICE_GROUPS = [
                 {
                     key: "ferry",
                     title: "⛴️ 新渡輪（中環 ↔ 梅窩高速船）",
+                    hubLabel: "中環碼頭",
+                    hubLat: 22.2869,
+                    hubLng: 114.1567,
                     sectionBg: "bg-teal-50/70 border-teal-200/90",
                     titleColor: "text-teal-900",
                     match: r => r.type === "船"
@@ -769,6 +775,9 @@
                 {
                     key: "bus3m",
                     title: "🚌 新大嶼山巴士 3M / N35（東涌 ↔ 梅窩）",
+                    hubLabel: "東涌",
+                    hubLat: 22.2892,
+                    hubLng: 113.9416,
                     sectionBg: "bg-amber-50/75 border-amber-200/90",
                     titleColor: "text-amber-900",
                     match: r => r.id.includes("tungchung")
@@ -776,11 +785,24 @@
                 {
                     key: "bus1",
                     title: "🚌 新大嶼山巴士 1 / N1（大澳 ↔ 梅窩）",
+                    hubLabel: "大澳",
+                    hubLat: 22.2530,
+                    hubLng: 113.8617,
                     sectionBg: "bg-indigo-50/70 border-indigo-200/90",
                     titleColor: "text-indigo-900",
                     match: r => r.id.includes("taio")
                 }
             ];
+
+            // 若已取得 GPS 座標，依距離「中環碼頭 / 東涌 / 大澳」由近至遠排序
+            const sortedGroups = state.userCoords
+                ? [...SERVICE_GROUPS]
+                    .map(g => ({
+                        ...g,
+                        distanceKm: getDistanceKm(state.userCoords.lat, state.userCoords.lng, g.hubLat, g.hubLng)
+                    }))
+                    .sort((a, b) => a.distanceKm - b.distanceKm)
+                : SERVICE_GROUPS;
 
             const baseFiltered = SCHEDULE_ROUTES.filter(r => {
                 if (state.filterType !== "ALL" && r.type !== state.filterType) return false;
@@ -890,8 +912,8 @@
                 `;
             };
 
-            // 依交通工具分組渲染（各有專屬底色，組內依定位方向排序）
-            container.innerHTML = SERVICE_GROUPS.map(group => {
+            // 依交通工具分組渲染（有 GPS 時依距離由短至長排，組內依定位方向排序）
+            container.innerHTML = sortedGroups.map(group => {
                 const groupRoutes = baseFiltered
                     .filter(group.match)
                     .sort((a, b) => {
@@ -905,12 +927,18 @@
                 const orderBadge = state.preferredDirection === "OUT_MW"
                     ? "梅窩出發優先"
                     : "前往梅窩優先";
+                const distBadge = typeof group.distanceKm === "number"
+                    ? `<span class="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-white/90 text-slate-800 border border-slate-300/80">距${group.hubLabel} ${group.distanceKm.toFixed(1)} km</span>`
+                    : "";
 
                 return `
                     <section class="rounded-2xl border p-2 sm:p-3.5 space-y-2 sm:space-y-3 ${group.sectionBg}">
-                        <div class="flex items-center justify-between px-1">
+                        <div class="flex flex-wrap items-center justify-between gap-1 px-1">
                             <h3 class="text-xs sm:text-sm font-black ${group.titleColor}">${group.title}</h3>
-                            <span class="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-white/80 text-slate-700 border border-slate-200/80">${orderBadge}</span>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                ${distBadge}
+                                <span class="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-white/80 text-slate-700 border border-slate-200/80">${orderBadge}</span>
+                            </div>
                         </div>
                         <div class="space-y-2 sm:space-y-3">
                             ${groupRoutes.map(renderRouteCard).join("")}
