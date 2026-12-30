@@ -793,9 +793,9 @@
                     match: r => r.id.includes("taio")
                 }
             ];
-
-            // 若已取得 GPS 座標，依距離「中環碼頭 / 東涌 / 大澳」由近至遠排序
-            const sortedGroups = state.userCoords
+            // 若已取得 GPS 座標且「不在梅窩」，才依距離「中環碼頭 / 東涌 / 大澳」由近至遠排序；在梅窩時維持基本順序（船 → 3M → 1）
+            const shouldSortByDistance = state.userCoords && state.preferredDirection === "IN_MW";
+            const sortedGroups = shouldSortByDistance
                 ? [...SERVICE_GROUPS]
                     .map(g => ({
                         ...g,
